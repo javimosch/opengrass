@@ -27,6 +27,16 @@ uniform float height_scale = 1.0;
 uniform float base_height = 0.0;
 uniform vec4 bodies[16]; // xyz position, w radius
 uniform int body_count = 0;
+uniform bool use_mask = false;
+uniform sampler2D density_mask : filter_linear, repeat_disable;
+uniform vec4 mask_rect;
+uniform bool use_trails = false;
+uniform sampler2D trail_any : filter_linear, repeat_enable; // the same texture: one read says whether anything is here
+uniform sampler2D trail_map : filter_nearest, repeat_enable; // xy lie direction, z flatness, w time pressed
+uniform float trail_size = 128.0;
+uniform float trail_now = 0.0;
+uniform float trail_recovery = 40.0;
+uniform vec2 trail_center;
 
 varying float t;
 varying float dry;
@@ -46,6 +56,27 @@ float noise(vec2 p) {
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
+}
+
+// direction (xy) and flatness (z) of trodden grass, blended between the four nearest cells
+vec3 trodden(vec2 at) {
+	ivec2 cells = textureSize(trail_map, 0);
+	vec2 p = at / trail_size * vec2(cells) - 0.5;
+	ivec2 i = ivec2(floor(p));
+	vec2 f = p - floor(p);
+	vec3 sum = vec3(0.0);
+	for (int n = 0; n < 4; n++) {
+		ivec2 o = ivec2(n % 2, n / 2);
+		ivec2 c = i + o;
+		vec4 v = texelFetch(trail_map, ivec2(((c.x % cells.x) + cells.x) % cells.x, ((c.y % cells.y) + cells.y) % cells.y), 0);
+		float k = v.z;
+		if (trail_recovery > 0.0) {
+			k *= 1.0 - smoothstep(trail_recovery * 0.4, trail_recovery, trail_now - v.w);
+		}
+		vec2 w = mix(1.0 - f, f, vec2(o));
+		sum += vec3(v.xy * k, k) * w.x * w.y;
+	}
+	return vec3(sum.xy / max(sum.z, 0.001), sum.z);
 }
 
 void vertex() {
@@ -72,6 +103,15 @@ void vertex() {
 	// a tall stalk right against the lens would fill the screen
 	alive *= smoothstep(0.5, 1.8, distance(root + vec3(0.0, blade_height * 0.8, 0.0), focus));
 
+	if (use_mask) {
+		vec2 muv = (root.xz - mask_rect.xy) / mask_rect.zw;
+		if (muv == clamp(muv, vec2(0.0), vec2(1.0))) {
+			float m = textureLod(density_mask, muv, 0.0).r;
+			// fewer blades toward a bare edge, and shorter ones
+			alive *= step(hash(root.xz + 71.0), m * 1.02 - 0.01) * mix(0.55, 1.0, m);
+		}
+	}
+
 	float tuft = noise(root.xz * 0.8);
 	float h = blade_height * (0.55 + 0.7 * hash(root.xz + 3.1)) * (0.6 + 0.8 * tuft) * (1.0 + clumping * (hash(cell + 9.0) - 0.5)) * alive;
 	float yaw = hash(root.xz + 7.9) * TAU;
@@ -93,6 +133,16 @@ void vertex() {
 			flat_ = max(flat_, k);
 		}
 	}
+	float pressed = 0.0;
+	if (use_trails && all(lessThan(abs(root.xz - trail_center), vec2(trail_size * 0.5 - 1.0)))
+			&& textureLod(trail_any, root.xz / trail_size, 0.0).z > 0.0) {
+		vec3 tr = trodden(root.xz);
+		pressed = tr.z;
+		if (pressed > 0.0) {
+			bend = mix(bend, tr.xy * (1.15 + 0.3 * hash(root.xz + 5.0)), pressed);
+			flat_ = max(flat_, pressed);
+		}
+	}
 	// the blade keeps its length: what goes sideways comes off its height
 	float b = min(length(bend), 1.3);
 	vec2 off = b > 0.001 ? normalize(bend) * b : vec2(0.0);
@@ -107,7 +157,7 @@ void vertex() {
 	vec3 v = root;
 	v.xz += off * h * curve * 0.85;
 	// long blades arch over: the tip comes back down
-	v.y += h * (rise * (1.0 - 0.35 * b * t) - arch * (1.0 - 0.7 * head) * b * t * t * t) * (1.0 - 0.6 * flat_);
+	v.y += h * (rise * (1.0 - 0.35 * b * t) - arch * (1.0 - 0.7 * head) * b * t * t * t) * (1.0 - 0.78 * flat_);
 
 	// no blade thinner than a pixel (Open Ground's anti-shimmer trick): widen it, and fade its colour by what it really covers
 	float shape = 1.0 - t * 0.92;
@@ -137,6 +187,7 @@ void vertex() {
 	// light and shade in patches that travel with the wind: what makes a field read as one moving surface
 	float roll = noise(root.xz * 0.16 - wind_dir * TIME * 0.7);
 	shade = mix(0.55, 1.25, smoothstep(0.25, 0.75, roll * 0.65 + noise(root.xz * 0.045 + 13.0) * 0.35));
+	shade *= 1.0 + 0.2 * pressed; // laid grass shows its paler side
 	dry = smoothstep(1.0 - dryness - 0.15, 1.0 - dryness + 0.15, noise(root.xz * 0.12) * 0.75 + hash(root.xz + 23.0) * 0.25);
 }
 

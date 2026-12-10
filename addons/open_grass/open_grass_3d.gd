@@ -52,6 +52,19 @@ var preset := "custom": set = _set_preset
 @export var wind_direction := Vector2(1.0, 0.35): set = _set_wind_direction
 @export_range(0.0, 1.0) var wind_strength := 0.45: set = _set_wind_strength
 
+@export_group("Mask")
+## Red channel = how much grass grows: 0 none (roads, floors), 1 full. Update the texture at run time and the grass follows.
+@export var mask: Texture2D: set = _set_mask
+## World rectangle (x, z) the mask covers; outside it the grass is full.
+@export var mask_rect := Rect2(-128, -128, 256, 256): set = _set_mask_rect
+
+@export_group("Trails")
+@export var trails := true: set = _set_trails
+## Seconds for flattened grass to stand up again. 0: never.
+@export_range(0.0, 600.0) var trail_recovery := 40.0: set = _set_trail_recovery
+## Metres across the remembered window round the camera. Larger remembers further but coarser.
+@export_range(32.0, 512.0) var trail_size := 128.0: set = _set_trail_size
+
 @export_group("Terrain")
 ## Red channel = height. Empty: flat ground at this node's height.
 @export var heightmap: Texture2D: set = _set_heightmap
@@ -60,6 +73,9 @@ var preset := "custom": set = _set_preset
 @export var height_scale := 1.0: set = _set_height_scale
 
 var _material: ShaderMaterial
+var _trails := OpenGrassTrails.new()
+var _height_image: Image
+var _upload_wait := 0.0
 var _meshes: Array[MultiMesh] = []
 var _tiles: Array[MultiMeshInstance3D] = []
 var _cells: Array[Vector2i] = []
@@ -89,9 +105,53 @@ func _set_arch(v: Variant) -> void: arch = v; _look_dirty = true
 func _set_flexibility(v: Variant) -> void: flexibility = v; _look_dirty = true
 func _set_wind_direction(v: Variant) -> void: wind_direction = v; _look_dirty = true
 func _set_wind_strength(v: Variant) -> void: wind_strength = v; _look_dirty = true
-func _set_heightmap(v: Variant) -> void: heightmap = v; _dirty = true
+func _set_heightmap(v: Variant) -> void:
+	heightmap = v
+	_height_image = null
+	_dirty = true
 func _set_terrain_rect(v: Variant) -> void: terrain_rect = v; _dirty = true
 func _set_height_scale(v: Variant) -> void: height_scale = v; _dirty = true
+
+func _set_mask(v: Texture2D) -> void: mask = v; _look_dirty = true
+func _set_mask_rect(v: Rect2) -> void: mask_rect = v; _look_dirty = true
+func _set_trails(v: bool) -> void: trails = v; _look_dirty = true
+func _set_trail_recovery(v: float) -> void:
+	trail_recovery = v
+	_trails.recovery = v
+func _set_trail_size(v: float) -> void:
+	trail_size = v
+	_trails.size = v
+	_trails.clear()
+	_look_dirty = true
+
+## Presses the grass flat in a disc, laid outwards: explosions, landings, a dropped crate.
+func flatten_at(position_: Vector3, radius_: float, strength := 1.0) -> void:
+	_trails.stamp(Vector2(position_.x, position_.z), radius_, Vector2.ZERO, strength)
+
+## How flat the grass is at a place, 0 to 1 (for sounds, tracking, AI).
+func flattened_at(position_: Vector3) -> float:
+	return _trails.amount_at(Vector2(position_.x, position_.z))
+
+func clear_trails() -> void:
+	_trails.clear()
+
+## Ground height the grass stands on.
+func height_at(x: float, z: float) -> float:
+	var y := global_position.y if is_inside_tree() else position.y
+	if heightmap == null:
+		return y
+	if _height_image == null:
+		_height_image = heightmap.get_image()
+		if _height_image.is_compressed():
+			_height_image.decompress()
+	var last := Vector2(_height_image.get_size() - Vector2i.ONE)
+	var uv := ((Vector2(x, z) - terrain_rect.position) / terrain_rect.size).clamp(Vector2.ZERO, Vector2.ONE) * last
+	var i := Vector2i(uv.floor())
+	var j := (i + Vector2i.ONE).min(Vector2i(last))
+	var f := uv - Vector2(i)
+	var top := lerpf(_height_image.get_pixel(i.x, i.y).r, _height_image.get_pixel(j.x, i.y).r, f.x)
+	var bottom := lerpf(_height_image.get_pixel(i.x, j.y).r, _height_image.get_pixel(j.x, j.y).r, f.x)
+	return y + lerpf(top, bottom, f.y) * height_scale
 
 func _set_preset(v: String) -> void:
 	preset = v
@@ -130,7 +190,7 @@ func blade_count() -> int:
 			n += t.multimesh.instance_count
 	return n
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var cam := _camera()
 	if cam == null:
 		return
@@ -145,6 +205,35 @@ func _process(_delta: float) -> void:
 		_place(c)
 	_material.set_shader_parameter(&"focus", p)
 	_push_bodies(p)
+	_update_trails(p, delta)
+
+func _update_trails(focus: Vector3, delta: float) -> void:
+	if not trails:
+		return
+	_trails.now += delta
+	_trails.follow(Vector2(focus.x, focus.z))
+	for node in get_tree().get_nodes_in_group(&"open_grass_body"):
+		var body := node as OpenGrassBody3D
+		if not body.leaves_trail:
+			continue
+		var at := body.global_position
+		var moved := at - body._stamped
+		if Vector2(moved.x, moved.z).length() < _trails.cell() * 0.8:
+			continue
+		var jumped := not body._stamped.is_finite() or moved.length() > body.radius * 3.0
+		body._stamped = at
+		if at.y - height_at(at.x, at.z) > body.radius + blade_height:
+			continue # flying over
+		var travel := Vector2.ZERO if jumped else Vector2(moved.x, moved.z).normalized()
+		_trails.stamp(Vector2(at.x, at.z), body.radius * 0.75, travel)
+	# the texture goes to the GPU at most 30 times a second
+	_upload_wait -= delta
+	if _upload_wait <= 0.0 and _trails.changed:
+		_upload_wait = 1.0 / 30.0
+		_trails.upload()
+	_material.set_shader_parameter(&"trail_now", _trails.now)
+	_material.set_shader_parameter(&"trail_center", _trails.center())
+	_material.set_shader_parameter(&"trail_recovery", trail_recovery)
 
 func _camera() -> Camera3D:
 	if Engine.is_editor_hint():
@@ -210,7 +299,10 @@ func _push_look() -> void:
 			[&"radius", radius], [&"near_distance", full_density_distance],
 			[&"heightmap", heightmap], [&"use_heightmap", heightmap != null],
 			[&"terrain_rect", Vector4(terrain_rect.position.x, terrain_rect.position.y, terrain_rect.size.x, terrain_rect.size.y)],
-			[&"height_scale", height_scale], [&"base_height", global_position.y]]:
+			[&"height_scale", height_scale], [&"base_height", global_position.y],
+			[&"density_mask", mask], [&"use_mask", mask != null],
+			[&"mask_rect", Vector4(mask_rect.position.x, mask_rect.position.y, mask_rect.size.x, mask_rect.size.y)],
+			[&"trail_map", _trails.texture], [&"trail_any", _trails.texture], [&"use_trails", trails], [&"trail_size", trail_size]]:
 		_material.set_shader_parameter(kv[0], kv[1])
 	if _center.x != 1 << 30:
 		_place(_center) # the tiles' bounds follow the blade height

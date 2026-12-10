@@ -18,16 +18,37 @@ steppe, feather grass, prairie, meadow, wildflowers, lawn, fescue tussock, rye, 
 
 ![Ten grasses](docs/grasses.jpg)
 
+## Keep grass off roads
+
+Give the node a **mask** (red channel: 0 none, 1 full) and the world rectangle it covers (**mask_rect**). Change the texture at run time
+and the grass follows.
+
+## Trails
+
+Anything with an **OpenGrassBody3D** leaves flattened grass behind, which stands up again after **trail_recovery** seconds (0: never).
+
+```gdscript
+grass.flatten_at(point, 4.0)   # a blast, a landing
+grass.flattened_at(point)      # 0..1, for tracking, sound, AI
+grass.clear_trails()
+```
+
+Trails are remembered in a window of **trail_size** metres (128) round the camera; what leaves it is forgotten. Trampled and blasted:
+
+![A road from the mask, a blast and trails](docs/trails.jpg)
+
 ## Features
 
 - Blades that follow the camera in world-snapped tiles, thinned with distance
 - Wind with rolling gusts, bands of light and shade, tussocks, dry patches
 - Arching blades; plume, feather, ear, flower and cattail heads; sun shining through
-- Up to 16 bodies parting the grass; heightmap terrain
+- Up to 16 bodies parting the grass; any number leaving trails; density mask; heightmap terrain
 - Four quality levels, from 1 ms (low) to about 12 ms (ultra) a frame on a Radeon RX 6600 at 1080p: [benchmark](docs/BENCHMARK.md)
 - Plain shader, no compute: runs on Forward+ and Compatibility (measured on Windows)
 
 ## Demo
 
 Open the project and run it. Pick the grass and quality, move the time of day, wind strength and direction, or let the clock run.
-WASD / QE fly, Shift fast, right mouse looks, H hides the panel.
+WASD / QE fly, Shift fast, right mouse looks, left click blasts, C clears the trails, H hides the panel.
+
+Tests: `godot --headless --path . -s tests/test_trails.gd`
