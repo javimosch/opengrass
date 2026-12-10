@@ -4,12 +4,14 @@ extends Node3D
 ## Grass that follows the camera: square tiles snapped to the world, thinned with distance.
 
 const MAX_BODIES := 16
+## Heights of each ring of vertices per LOD (the tip is added); the upper ones carry the arch and the seed plume.
+const PROFILES: Array[PackedFloat32Array] = [[0.0, 0.38, 0.7, 0.86], [0.0, 0.7, 0.86], [0.0, 0.8], [0.0]]
 const LOD_FRACTIONS: Array[float] = [1.0, 0.5, 0.2, 0.08]
 const SHADER := preload("grass.gdshader")
 
 @export_group("Field")
 @export_range(10.0, 300.0) var radius := 70.0: set = _set_radius
-@export_range(1.0, 200.0) var density := 40.0: set = _set_density
+@export_range(1.0, 300.0) var density := 40.0: set = _set_density
 @export_range(4.0, 32.0) var tile_size := 8.0: set = _set_tile
 ## Distance up to which every blade is drawn.
 @export_range(2.0, 100.0) var full_density_distance := 14.0: set = _set_near
@@ -24,6 +26,14 @@ const SHADER := preload("grass.gdshader")
 
 ## 0: even lawn. 1: tight tussocks.
 @export_range(0.0, 1.0) var clumping := 0.5: set = _set_clumping
+
+## Share of blades that are stalks with a seed plume.
+@export_range(0.0, 0.5) var seed_heads := 0.12: set = _set_heads
+@export var head_color := Color(0.88, 0.80, 0.55): set = _set_head_color
+## How much the sun shines through blades seen against it.
+@export_range(0.0, 2.0) var backlight := 1.0: set = _set_backlight
+## How far long blades droop back down.
+@export_range(0.0, 1.0) var arch := 0.4: set = _set_arch
 
 @export_group("Wind")
 @export var wind_direction := Vector2(1.0, 0.35): set = _set_wind_dir
@@ -55,6 +65,10 @@ func _set_dry(v: Color) -> void: dry_color = v; _dirty = true
 func _set_dryness(v: float) -> void: dryness = v; _dirty = true
 func _set_wind_dir(v: Vector2) -> void: wind_direction = v; _dirty = true
 func _set_clumping(v: float) -> void: clumping = v; _dirty = true
+func _set_heads(v: float) -> void: seed_heads = v; _dirty = true
+func _set_head_color(v: Color) -> void: head_color = v; _dirty = true
+func _set_backlight(v: float) -> void: backlight = v; _dirty = true
+func _set_arch(v: float) -> void: arch = v; _dirty = true
 func _set_wind(v: float) -> void: wind_strength = v; _dirty = true
 func _set_heightmap(v: Texture2D) -> void: heightmap = v; _dirty = true
 func _set_rect(v: Rect2) -> void: terrain_rect = v; _dirty = true
@@ -104,7 +118,7 @@ func _rebuild() -> void:
 	for kv: Array in [[&"blade_height", blade_height], [&"blade_width", blade_width], [&"root_color", root_color],
 			[&"tip_color", tip_color], [&"dry_color", dry_color], [&"dryness", dryness],
 			[&"wind_dir", wind_direction.normalized()], [&"wind_strength", wind_strength],
-			[&"radius", radius], [&"clumping", clumping], [&"near_distance", full_density_distance],
+			[&"radius", radius], [&"clumping", clumping], [&"seed_heads", seed_heads], [&"head_color", head_color], [&"backlight", backlight], [&"arch", arch], [&"near_distance", full_density_distance],
 			[&"heightmap", heightmap], [&"use_heightmap", heightmap != null],
 			[&"terrain_rect", Vector4(terrain_rect.position.x, terrain_rect.position.y, terrain_rect.size.x, terrain_rect.size.y)],
 			[&"height_scale", height_scale], [&"base_height", global_position.y]]:
@@ -121,7 +135,7 @@ func _rebuild() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = _blade_mesh(3 if l == 0 else (2 if l == 1 else 1))
+		mm.mesh = _blade_mesh(PROFILES[l])
 		mm.instance_count = maxi(1, int(full * LOD_FRACTIONS[l]))
 		for i in mm.instance_count:
 			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(points[i].x, 0, points[i].y)))
@@ -160,14 +174,14 @@ func _place(center: Vector2i) -> void:
 		t.multimesh = _meshes[lod]
 		t.custom_aabb = AABB(Vector3(-2, low, -2), Vector3(tile_size + 4, high - low, tile_size + 4))
 
-# a strip of `segments` quads ending in a point; the shader builds the shape from UV (side, height)
-func _blade_mesh(segments: int) -> ArrayMesh:
+# a strip ending in a point; the shader builds the shape from UV (side, height)
+func _blade_mesh(rings: PackedFloat32Array) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var normals := PackedVector3Array()
 	var index := PackedInt32Array()
-	for s in segments:
-		var t := float(s) / segments
+	var segments := rings.size()
+	for t in rings:
 		for side in 2:
 			uvs.append(Vector2(side, t))
 	uvs.append(Vector2(0.5, 1.0))

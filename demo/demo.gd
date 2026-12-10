@@ -28,16 +28,22 @@ func _ready() -> void:
 	_grass.heightmap = map
 	_grass.height_scale = RELIEF
 	# golden steppe
-	_grass.density = 75.0
-	_grass.blade_height = 0.8
-	_grass.blade_width = 0.028
-	_grass.dryness = 0.85
-	_grass.clumping = 0.6
-	_grass.wind_strength = 0.6
-	_grass.root_color = Color(0.20, 0.15, 0.05)
-	_grass.tip_color = Color(0.72, 0.60, 0.25)
-	_grass.dry_color = Color(0.90, 0.68, 0.30)
-	_grass.terrain_rect = Rect2(-SIZE / 2, -SIZE / 2, SIZE, SIZE)
+	_grass.radius = 100.0
+	_grass.density = 210.0
+	_grass.full_density_distance = 12.0
+	_grass.blade_height = 1.0
+	_grass.blade_width = 0.016
+	_grass.dryness = 0.8
+	_grass.clumping = 0.4
+	_grass.seed_heads = 0.10
+	_grass.backlight = 0.8
+	_grass.arch = 0.65
+	_grass.wind_direction = Vector2(-1.0, 0.3)
+	_grass.wind_strength = 0.85
+	_grass.root_color = Color(0.24, 0.19, 0.08)
+	_grass.tip_color = Color(0.70, 0.57, 0.27)
+	_grass.dry_color = Color(0.86, 0.71, 0.40)
+	_grass.head_color = Color(0.90, 0.78, 0.50)
 	add_child(_grass)
 
 	_ball = MeshInstance3D.new()
@@ -55,9 +61,9 @@ func _ready() -> void:
 	if _args.has("hideball"):
 		(_ball as MeshInstance3D).mesh = null # the body stays: shows the parting
 
-	var eye := _vec(_args.get("eye", "0,2.2,9"))
+	var eye := _vec(_args.get("eye", "0,3.5,9"))
 	_cam.position = Vector3(eye.x, _height(eye.x, eye.z) + eye.y, eye.z)
-	_cam.rotation_degrees.x = float(_args.get("pitch", "-9"))
+	_cam.rotation_degrees.x = float(_args.get("pitch", "-12"))
 	_cam.fov = 65
 	add_child(_cam)
 
@@ -101,33 +107,46 @@ func _add_ground() -> void:
 	st.generate_normals()
 	var ground := MeshInstance3D.new()
 	ground.mesh = st.commit()
+	var patches := NoiseTexture2D.new()
+	patches.noise = FastNoiseLite.new()
+	patches.seamless = true
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.30, 0.24, 0.10))
+	ramp.set_color(1, Color(0.62, 0.50, 0.23))
+	patches.color_ramp = ramp
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.36, 0.27, 0.10)
+	mat.albedo_texture = patches
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3.ONE / 45.0
 	mat.roughness = 1.0
+	mat.metallic_specular = 0.0
 	ground.material_override = mat
 	add_child(ground)
 
 func _add_sky() -> void:
 	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color(0.28, 0.42, 0.62)
-	sky.sky_horizon_color = Color(0.86, 0.72, 0.52)
+	sky.sky_top_color = Color(0.20, 0.33, 0.52)
+	sky.sky_horizon_color = Color(0.78, 0.60, 0.42)
 	sky.ground_horizon_color = Color(0.62, 0.55, 0.40)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
 	env.sky.sky_material = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.60, 0.54, 0.46)
+	env.ambient_light_energy = 0.8
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.80, 0.68, 0.50)
-	env.fog_density = 0.006
+	env.fog_density = 0.0045
 	env.fog_sky_affect = 0.2
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-18, 155, 0)
-	sun.light_color = Color(1.0, 0.82, 0.55)
-	sun.light_energy = 1.5
+	sun.rotation_degrees = Vector3(-11, 162, 0)
+	sun.light_color = Color(1.0, 0.83, 0.58)
+	sun.light_energy = 1.9
 	sun.shadow_enabled = true
 	add_child(sun)
 

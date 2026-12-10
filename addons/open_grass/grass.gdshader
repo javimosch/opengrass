@@ -10,6 +10,10 @@ uniform float blade_width = 0.035;
 uniform vec2 wind_dir = vec2(1.0, 0.0);
 uniform float wind_strength = 0.45;
 uniform float clumping = 0.5;
+uniform float seed_heads = 0.12;
+uniform vec3 head_color : source_color = vec3(0.9, 0.8, 0.55);
+uniform float backlight = 1.0;
+uniform float arch = 0.4;
 uniform float radius = 70.0;
 uniform float near_distance = 14.0;
 uniform vec3 focus;
@@ -24,6 +28,8 @@ uniform int body_count = 0;
 varying float t;
 varying float dry;
 varying float cover;
+varying float head;
+varying float shade;
 
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -67,7 +73,7 @@ void vertex() {
 
 	float gust = noise(root.xz * 0.09 - wind_dir * TIME * 0.9);
 	float flutter = sin(TIME * (2.2 + wind_strength * 3.0) + hash(root.xz) * TAU);
-	vec2 bend = front.xz * lean + splay * clumping * 1.6 + wind_dir * wind_strength * (0.2 + 1.1 * gust * gust + 0.08 * flutter);
+	vec2 bend = front.xz * lean * (1.0 - 0.6 * wind_strength) + splay * clumping * 1.6 + wind_dir * wind_strength * (0.55 + 1.1 * gust * gust + 0.08 * flutter);
 
 	float flat_ = 0.0;
 	for (int i = 0; i < body_count; i++) {
@@ -84,12 +90,20 @@ void vertex() {
 	vec2 off = b > 0.001 ? normalize(bend) * b : vec2(0.0);
 	float curve = t * t;
 
+	// some blades are seed stalks: taller, stiffer, ending in a plume
+	head = step(hash(root.xz + 51.0), seed_heads);
+	h *= 1.0 + 0.4 * head;
 	vec3 v = root;
-	v.xz += off * h * curve * 0.75;
-	v.y += h * t * (1.0 - 0.35 * b * t) * (1.0 - 0.6 * flat_);
+	v.xz += off * h * curve * 0.85;
+	// long blades arch over: the tip comes back down
+	v.y += h * (t * (1.0 - 0.35 * b * t) - arch * (1.0 - 0.7 * head) * b * t * t * t) * (1.0 - 0.6 * flat_);
 
 	// no blade thinner than a pixel (Open Ground's anti-shimmer trick): widen it, and fade its colour by what it really covers
-	float hw = 0.5 * blade_width * (1.0 - t * 0.92) * min(inversesqrt(max(keep, 0.001)), 3.0) * step(0.001, alive);
+	float shape = 1.0 - t * 0.92;
+	if (head > 0.5) {
+		shape = t < 0.65 ? 0.35 : (t < 0.8 ? 1.2 : (t < 0.99 ? 1.6 : 0.2));
+	}
+	float hw = 0.5 * blade_width * shape * min(inversesqrt(max(keep, 0.001)), 3.0) * step(0.001, alive);
 	float depth = length((VIEW_MATRIX * vec4(v, 1.0)).xyz);
 	float px = (PROJECTION_MATRIX[3][3] > 0.5 ? 2.0 : 2.0 * depth) / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 	float wide = max(hw, 0.4 * px * step(0.001, alive));
@@ -97,6 +111,9 @@ void vertex() {
 	v += side * (UV.x * 2.0 - 1.0) * wide;
 	VERTEX = v;
 	NORMAL = normalize(vec3(0.0, 1.0, 0.0) + side * (UV.x - 0.5) * 0.8 + front * 0.35);
+	// light and shade in patches that travel with the wind: what makes a field read as one moving surface
+	float roll = noise(root.xz * 0.16 - wind_dir * TIME * 0.7);
+	shade = mix(0.55, 1.25, smoothstep(0.25, 0.75, roll * 0.65 + noise(root.xz * 0.045 + 13.0) * 0.35));
 	dry = smoothstep(1.0 - dryness - 0.15, 1.0 - dryness + 0.15, noise(root.xz * 0.12) * 0.75 + hash(root.xz + 23.0) * 0.25);
 }
 
@@ -105,10 +122,21 @@ void fragment() {
 		NORMAL = -NORMAL; // light both faces as the same soft surface
 	}
 	vec3 tip = mix(tip_color, dry_color, dry);
-	vec3 c = mix(root_color, tip, smoothstep(0.0, 1.0, t));
-	ALBEDO = mix(mix(root_color, tip, 0.35), c, clamp(cover * 1.5, 0.0, 1.0));
-	ROUGHNESS = 0.8;
-	SPECULAR = 0.2;
-	AO = mix(0.35, 1.0, t);
-	BACKLIGHT = tip * 0.5 * t;
+	vec3 c = mix(root_color, tip, smoothstep(0.0, 0.85, t));
+	float plume = head * smoothstep(0.68, 0.76, t);
+	c = mix(c, head_color, plume);
+	// feathery edge on the plumes, only where they are big enough on screen to show it
+	if (plume > 0.5 && cover > 0.7 && abs(UV.x - 0.5) > 0.16 && fract(UV.y * 38.0 + abs(UV.x - 0.5) * 9.0) > 0.55) {
+		discard;
+	}
+	ALBEDO = mix(mix(root_color, tip, 0.45), c, clamp(cover * 1.5, 0.0, 1.0)) * shade;
+	AO = mix(0.35, 1.0, smoothstep(0.0, 0.75, t));
+	AO_LIGHT_AFFECT = 0.8;
+}
+
+void light() {
+	float wrap = clamp(dot(NORMAL, LIGHT) * 0.5 + 0.5, 0.0, 1.0);
+	// the sun behind a thin blade shines through it, mostly near the tip
+	float through = pow(clamp(dot(-VIEW, LIGHT), 0.0, 1.0), 3.0) * backlight * UV.y * UV.y * (1.0 + head);
+	DIFFUSE_LIGHT += (wrap * 0.65 + through * 1.1) * ATTENUATION * LIGHT_COLOR / PI;
 }

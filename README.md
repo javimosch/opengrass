@@ -14,7 +14,8 @@ should part the grass. For hills, give it a heightmap (red channel), the world r
 ## What M0 does
 
 - Blades that follow the camera in world-snapped tiles, thinned with distance (blades widen as they thin)
-- Wind with rolling gusts, tussocks, dry patches
+- Wind with rolling gusts and bands of light and shade, tussocks, dry patches
+- Arching blades, seed-head stalks, sun shining through blades
 - Up to 16 bodies parting the grass
 - Heightmap terrain
 - A plain shader, no compute: rendered so far on Godot 4.7.2, Compatibility renderer, Linux
