@@ -1,10 +1,14 @@
+<p align="center"><img src="docs/icon.svg" width="112" alt="OpenGrass icon"></p>
+
 # OpenGrass
 
 Free (MIT) interactive 3D grass for Godot 4, from the makers of [Open Ground](https://openground.intrane.fr/).
 
 ![Steppe grass, Forward+](docs/hero.jpg)
 
-**Status: M0 spike.** The API will change.
+**Experimental (0.1).** The API will change. Measured on Windows with a Radeon RX 6600 only; not tested on integrated GPUs, mobile or web.
+
+**[Website](https://javimosch.github.io/opengrass/)**
 
 ## Use
 

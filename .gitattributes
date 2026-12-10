@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+# the asset library ZIP holds only the add-on
+/** export-ignore
+/addons !export-ignore
+/addons/** !export-ignore
