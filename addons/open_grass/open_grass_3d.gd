@@ -9,42 +9,55 @@ const PROFILES: Array[PackedFloat32Array] = [[0.0, 0.38, 0.7, 0.86], [0.0, 0.7, 
 const LOD_FRACTIONS: Array[float] = [1.0, 0.5, 0.2, 0.08]
 const SHADER := preload("grass.gdshader")
 
+## Applies a whole grass type (overwrites the Field and Look values below).
+@export_enum("custom", "steppe", "feather_grass", "prairie", "meadow", "wildflowers", "lawn", "fescue_tussock", "rye", "reeds", "winter_stubble")
+var preset := "custom": set = _set_preset
+## Applies a cost level (radius, near distance, density scale).
+@export_enum("custom", "low", "medium", "high", "ultra") var quality := "custom": set = _set_quality
+
 @export_group("Field")
-@export_range(10.0, 300.0) var radius := 70.0: set = _set_radius
-@export_range(1.0, 300.0) var density := 40.0: set = _set_density
-@export_range(4.0, 32.0) var tile_size := 8.0: set = _set_tile
+@export_range(10.0, 300.0) var radius := 90.0: set = _set_radius
+## Blades per square metre next to the camera.
+@export_range(1.0, 400.0) var density := 120.0: set = _set_density
+## Multiplies density: the main quality knob.
+@export_range(0.05, 2.0) var density_scale := 1.0: set = _set_density_scale
+@export_range(4.0, 32.0) var tile_size := 8.0: set = _set_tile_size
 ## Distance up to which every blade is drawn.
-@export_range(2.0, 100.0) var full_density_distance := 14.0: set = _set_near
+@export_range(2.0, 100.0) var full_density_distance := 12.0: set = _set_full_density_distance
+## Simpler blade meshes: 0 best, 2 cheapest.
+@export_range(0, 2) var lod_bias := 0: set = _set_lod_bias
 
 @export_group("Look")
-@export_range(0.05, 3.0) var blade_height := 0.55: set = _set_height
-@export_range(0.005, 0.2) var blade_width := 0.035: set = _set_width
-@export var root_color := Color(0.09, 0.13, 0.05): set = _set_root
-@export var tip_color := Color(0.50, 0.56, 0.27): set = _set_tip
-@export var dry_color := Color(0.72, 0.62, 0.34): set = _set_dry
+@export_range(0.05, 3.0) var blade_height := 0.55: set = _set_blade_height
+@export_range(0.005, 0.2) var blade_width := 0.022: set = _set_blade_width
+@export var root_color := Color(0.09, 0.13, 0.05): set = _set_root_color
+@export var tip_color := Color(0.50, 0.56, 0.27): set = _set_tip_color
+@export var dry_color := Color(0.72, 0.62, 0.34): set = _set_dry_color
 @export_range(0.0, 1.0) var dryness := 0.3: set = _set_dryness
-
 ## 0: even lawn. 1: tight tussocks.
-@export_range(0.0, 1.0) var clumping := 0.5: set = _set_clumping
-
-## Share of blades that are stalks with a seed plume.
-@export_range(0.0, 0.5) var seed_heads := 0.12: set = _set_heads
+@export_range(0.0, 1.0) var clumping := 0.4: set = _set_clumping
+## Share of blades that are stalks with a head.
+@export_range(0.0, 0.6) var seed_heads := 0.1: set = _set_seed_heads
+@export_enum("plume", "feather", "ear", "flower", "cattail") var head_shape := 0: set = _set_head_shape
 @export var head_color := Color(0.88, 0.80, 0.55): set = _set_head_color
+@export var head_color_2 := Color(0.80, 0.66, 0.40): set = _set_head_color_2
 ## How much the sun shines through blades seen against it.
 @export_range(0.0, 2.0) var backlight := 1.0: set = _set_backlight
 ## How far long blades droop back down.
 @export_range(0.0, 1.0) var arch := 0.4: set = _set_arch
+## How much this grass gives to the wind.
+@export_range(0.0, 1.5) var flexibility := 1.0: set = _set_flexibility
 
 @export_group("Wind")
-@export var wind_direction := Vector2(1.0, 0.35): set = _set_wind_dir
-@export_range(0.0, 1.0) var wind_strength := 0.45: set = _set_wind
+@export var wind_direction := Vector2(1.0, 0.35): set = _set_wind_direction
+@export_range(0.0, 1.0) var wind_strength := 0.45: set = _set_wind_strength
 
 @export_group("Terrain")
 ## Red channel = height. Empty: flat ground at this node's height.
 @export var heightmap: Texture2D: set = _set_heightmap
 ## World rectangle (x, z) the heightmap covers.
-@export var terrain_rect := Rect2(-128, -128, 256, 256): set = _set_rect
-@export var height_scale := 1.0: set = _set_scale
+@export var terrain_rect := Rect2(-128, -128, 256, 256): set = _set_terrain_rect
+@export var height_scale := 1.0: set = _set_height_scale
 
 var _material: ShaderMaterial
 var _meshes: Array[MultiMesh] = []
@@ -52,27 +65,62 @@ var _tiles: Array[MultiMeshInstance3D] = []
 var _cells: Array[Vector2i] = []
 var _center := Vector2i(1 << 30, 0)
 var _dirty := true
+var _look_dirty := true
 
-func _set_radius(v: float) -> void: radius = v; _dirty = true
-func _set_density(v: float) -> void: density = v; _dirty = true
-func _set_tile(v: float) -> void: tile_size = v; _dirty = true
-func _set_near(v: float) -> void: full_density_distance = v; _dirty = true
-func _set_height(v: float) -> void: blade_height = v; _dirty = true
-func _set_width(v: float) -> void: blade_width = v; _dirty = true
-func _set_root(v: Color) -> void: root_color = v; _dirty = true
-func _set_tip(v: Color) -> void: tip_color = v; _dirty = true
-func _set_dry(v: Color) -> void: dry_color = v; _dirty = true
-func _set_dryness(v: float) -> void: dryness = v; _dirty = true
-func _set_wind_dir(v: Vector2) -> void: wind_direction = v; _dirty = true
-func _set_clumping(v: float) -> void: clumping = v; _dirty = true
-func _set_heads(v: float) -> void: seed_heads = v; _dirty = true
-func _set_head_color(v: Color) -> void: head_color = v; _dirty = true
-func _set_backlight(v: float) -> void: backlight = v; _dirty = true
-func _set_arch(v: float) -> void: arch = v; _dirty = true
-func _set_wind(v: float) -> void: wind_strength = v; _dirty = true
-func _set_heightmap(v: Texture2D) -> void: heightmap = v; _dirty = true
-func _set_rect(v: Rect2) -> void: terrain_rect = v; _dirty = true
-func _set_scale(v: float) -> void: height_scale = v; _dirty = true
+func _set_radius(v: Variant) -> void: radius = v; _dirty = true
+func _set_density(v: Variant) -> void: density = v; _dirty = true
+func _set_density_scale(v: Variant) -> void: density_scale = v; _dirty = true
+func _set_tile_size(v: Variant) -> void: tile_size = v; _dirty = true
+func _set_full_density_distance(v: Variant) -> void: full_density_distance = v; _dirty = true
+func _set_lod_bias(v: Variant) -> void: lod_bias = v; _dirty = true
+func _set_blade_height(v: Variant) -> void: blade_height = v; _look_dirty = true
+func _set_blade_width(v: Variant) -> void: blade_width = v; _look_dirty = true
+func _set_root_color(v: Variant) -> void: root_color = v; _look_dirty = true
+func _set_tip_color(v: Variant) -> void: tip_color = v; _look_dirty = true
+func _set_dry_color(v: Variant) -> void: dry_color = v; _look_dirty = true
+func _set_dryness(v: Variant) -> void: dryness = v; _look_dirty = true
+func _set_clumping(v: Variant) -> void: clumping = v; _look_dirty = true
+func _set_seed_heads(v: Variant) -> void: seed_heads = v; _look_dirty = true
+func _set_head_shape(v: Variant) -> void: head_shape = v; _look_dirty = true
+func _set_head_color(v: Variant) -> void: head_color = v; _look_dirty = true
+func _set_head_color_2(v: Variant) -> void: head_color_2 = v; _look_dirty = true
+func _set_backlight(v: Variant) -> void: backlight = v; _look_dirty = true
+func _set_arch(v: Variant) -> void: arch = v; _look_dirty = true
+func _set_flexibility(v: Variant) -> void: flexibility = v; _look_dirty = true
+func _set_wind_direction(v: Variant) -> void: wind_direction = v; _look_dirty = true
+func _set_wind_strength(v: Variant) -> void: wind_strength = v; _look_dirty = true
+func _set_heightmap(v: Variant) -> void: heightmap = v; _dirty = true
+func _set_terrain_rect(v: Variant) -> void: terrain_rect = v; _dirty = true
+func _set_height_scale(v: Variant) -> void: height_scale = v; _dirty = true
+
+func _set_preset(v: String) -> void:
+	preset = v
+	if is_node_ready(): # not while a scene loads: its stored values win
+		apply_preset(v)
+
+func _set_quality(v: String) -> void:
+	quality = v
+	if is_node_ready():
+		apply_quality(v)
+
+## "steppe", "meadow", ... see OpenGrassPresets.GRASSES.
+func apply_preset(grass: String) -> void:
+	if not OpenGrassPresets.GRASSES.has(grass):
+		return
+	var values: Array = OpenGrassPresets.GRASSES[grass]
+	for i in values.size():
+		if get(OpenGrassPresets.KEYS[i]) != values[i]:
+			set(OpenGrassPresets.KEYS[i], values[i])
+
+## "low", "medium", "high", "ultra".
+func apply_quality(level: String) -> void:
+	if not OpenGrassPresets.QUALITY.has(level):
+		return
+	var q: Array = OpenGrassPresets.QUALITY[level]
+	density_scale = q[0]
+	radius = q[1]
+	full_density_distance = q[2]
+	lod_bias = q[3]
 
 ## Number of blades in the tiles around the camera (before frustum culling).
 func blade_count() -> int:
@@ -88,6 +136,8 @@ func _process(_delta: float) -> void:
 		return
 	if _dirty:
 		_rebuild()
+	if _look_dirty:
+		_push_look()
 	var p := cam.global_position
 	var c := Vector2i(floori(p.x / tile_size), floori(p.z / tile_size))
 	if c != _center:
@@ -106,6 +156,7 @@ func _keep(d: float) -> float:
 
 func _rebuild() -> void:
 	_dirty = false
+	_look_dirty = true
 	_center = Vector2i(1 << 30, 0)
 	for t in _tiles:
 		t.queue_free()
@@ -113,18 +164,10 @@ func _rebuild() -> void:
 	_cells.clear()
 	_meshes.clear()
 
-	_material = ShaderMaterial.new()
-	_material.shader = SHADER
-	for kv: Array in [[&"blade_height", blade_height], [&"blade_width", blade_width], [&"root_color", root_color],
-			[&"tip_color", tip_color], [&"dry_color", dry_color], [&"dryness", dryness],
-			[&"wind_dir", wind_direction.normalized()], [&"wind_strength", wind_strength],
-			[&"radius", radius], [&"clumping", clumping], [&"seed_heads", seed_heads], [&"head_color", head_color], [&"backlight", backlight], [&"arch", arch], [&"near_distance", full_density_distance],
-			[&"heightmap", heightmap], [&"use_heightmap", heightmap != null],
-			[&"terrain_rect", Vector4(terrain_rect.position.x, terrain_rect.position.y, terrain_rect.size.x, terrain_rect.size.y)],
-			[&"height_scale", height_scale], [&"base_height", global_position.y]]:
-		_material.set_shader_parameter(kv[0], kv[1])
-
-	var full := int(density * tile_size * tile_size)
+	if _material == null:
+		_material = ShaderMaterial.new()
+		_material.shader = SHADER
+	var full := maxi(1, int(density * density_scale * tile_size * tile_size))
 	# one random order shared by every LOD: a smaller bucket is a prefix of the full one, so nothing jumps
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -135,7 +178,7 @@ func _rebuild() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = _blade_mesh(PROFILES[l])
+		mm.mesh = _blade_mesh(PROFILES[mini(l + lod_bias, PROFILES.size() - 1)])
 		mm.instance_count = maxi(1, int(full * LOD_FRACTIONS[l]))
 		for i in mm.instance_count:
 			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(points[i].x, 0, points[i].y)))
@@ -154,6 +197,23 @@ func _rebuild() -> void:
 			add_child(t, false, Node.INTERNAL_MODE_BACK)
 			_tiles.append(t)
 			_cells.append(Vector2i(x, z))
+
+func _push_look() -> void:
+	_look_dirty = false
+	# fewer blades than designed: widen them a little to keep the ground covered
+	var width := blade_width * clampf(1.0 / sqrt(density_scale), 0.85, 1.8)
+	for kv: Array in [[&"blade_height", blade_height], [&"blade_width", width], [&"root_color", root_color],
+			[&"tip_color", tip_color], [&"dry_color", dry_color], [&"dryness", dryness], [&"clumping", clumping],
+			[&"seed_heads", seed_heads], [&"head_shape", head_shape], [&"head_color", head_color], [&"head_color_2", head_color_2],
+			[&"backlight", backlight], [&"arch", arch], [&"flexibility", flexibility],
+			[&"wind_dir", wind_direction.normalized()], [&"wind_strength", wind_strength],
+			[&"radius", radius], [&"near_distance", full_density_distance],
+			[&"heightmap", heightmap], [&"use_heightmap", heightmap != null],
+			[&"terrain_rect", Vector4(terrain_rect.position.x, terrain_rect.position.y, terrain_rect.size.x, terrain_rect.size.y)],
+			[&"height_scale", height_scale], [&"base_height", global_position.y]]:
+		_material.set_shader_parameter(kv[0], kv[1])
+	if _center.x != 1 << 30:
+		_place(_center) # the tiles' bounds follow the blade height
 
 func _place(center: Vector2i) -> void:
 	var low := global_position.y - 2.0
