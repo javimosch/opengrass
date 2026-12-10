@@ -19,6 +19,9 @@ uniform int head_shape = 0;
 uniform vec3 head_color_2 : source_color = vec3(0.8, 0.66, 0.4);
 uniform float radius = 70.0;
 uniform float near_distance = 14.0;
+uniform vec2 edge_center; // with edge_radius > 0 the field ends round this point (a strategy camera), not round the camera
+uniform float edge_radius = 0.0;
+uniform float dim = 1.0; // for a game that darkens its night itself
 uniform vec3 focus;
 uniform bool use_heightmap = false;
 uniform sampler2D heightmap : filter_linear, repeat_disable;
@@ -99,7 +102,11 @@ void vertex() {
 	float d = distance(root, focus);
 	float keep = d <= near_distance ? 1.0 : pow(near_distance / d, 1.5);
 	float alive = smoothstep(0.0, 0.2, 1.0 - INSTANCE_CUSTOM.x / keep); // thin out without popping
-	alive *= 1.0 - smoothstep(radius * 0.8, radius, d);
+	if (edge_radius > 0.0) {
+		alive *= 1.0 - smoothstep(edge_radius * 0.75, edge_radius, distance(root.xz, edge_center));
+	} else {
+		alive *= 1.0 - smoothstep(radius * 0.8, radius, d);
+	}
 	// a tall stalk right against the lens would fill the screen
 	alive *= smoothstep(0.5, 1.8, distance(root + vec3(0.0, blade_height * 0.8, 0.0), focus));
 
@@ -203,7 +210,7 @@ void fragment() {
 	if (head_shape < 2 && plume > 0.5 && cover > 0.7 && abs(UV.x - 0.5) > 0.16 && fract(UV.y * 38.0 + abs(UV.x - 0.5) * 9.0) > 0.55) {
 		discard;
 	}
-	ALBEDO = mix(mix(root_color, tip, 0.45), c, clamp(cover * 1.5, 0.0, 1.0)) * shade;
+	ALBEDO = mix(mix(root_color, tip, 0.45), c, clamp(cover * 1.5, 0.0, 1.0)) * shade * dim;
 	AO = mix(0.35, 1.0, smoothstep(0.0, 0.75, t));
 	AO_LIGHT_AFFECT = 0.8;
 }
