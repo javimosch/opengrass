@@ -71,6 +71,10 @@ var preset := "custom": set = _set_preset
 ## World rectangle (x, z) the heightmap covers.
 @export var terrain_rect := Rect2(-128, -128, 256, 256): set = _set_terrain_rect
 @export var height_scale := 1.0: set = _set_height_scale
+## Does not draw the tiles hidden behind hills and ridges of the heightmap. Gains nothing on flat ground.
+@export var horizon_culling := true: set = _set_horizon_culling
+## With horizon culling: also collapses single blades behind hills, in the shader, inside tiles that are only partly hidden.
+@export var blade_horizon_culling := true
 
 var _material: ShaderMaterial
 var _trails := OpenGrassTrails.new()
@@ -82,6 +86,15 @@ var _cells: Array[Vector2i] = []
 var _center := Vector2i(1 << 30, 0)
 var _dirty := true
 var _look_dirty := true
+var _horizon := OpenGrassHorizon.new()
+var _ground_data := PackedFloat32Array() # the heightmap's red channel
+var _ground_size := Vector2i.ZERO
+var _tile_tops := {} # world tile (Vector2i) -> highest a blade can reach there
+var _tops_pending := true
+var _cull_dirty := true
+var _cull_trusted := false
+var _culled := 0
+var _horizon_texture: ImageTexture
 
 func _set_radius(v: Variant) -> void: radius = v; _dirty = true
 func _set_density(v: Variant) -> void: density = v; _dirty = true
@@ -108,7 +121,9 @@ func _set_wind_strength(v: Variant) -> void: wind_strength = v; _look_dirty = tr
 func _set_heightmap(v: Variant) -> void:
 	heightmap = v
 	_height_image = null
+	_ground_data = PackedFloat32Array()
 	_dirty = true
+func _set_horizon_culling(v: bool) -> void: horizon_culling = v; _cull_dirty = true
 func _set_terrain_rect(v: Variant) -> void: terrain_rect = v; _dirty = true
 func _set_height_scale(v: Variant) -> void: height_scale = v; _dirty = true
 
@@ -182,7 +197,11 @@ func apply_quality(level: String) -> void:
 	full_density_distance = q[2]
 	lod_bias = q[3]
 
-## Number of blades in the tiles around the camera (before frustum culling).
+## Number of tiles the horizon hides right now.
+func culled_tile_count() -> int:
+	return _culled
+
+## Number of blades in the tiles around the camera that the horizon does not hide (before frustum culling).
 func blade_count() -> int:
 	var n := 0
 	for t in _tiles:
@@ -203,6 +222,7 @@ func _process(delta: float) -> void:
 	if c != _center:
 		_center = c
 		_place(c)
+	_update_horizon(p)
 	_material.set_shader_parameter(&"focus", p)
 	_push_bodies(p)
 	_update_trails(p, delta)
@@ -252,6 +272,10 @@ func _rebuild() -> void:
 	_tiles.clear()
 	_cells.clear()
 	_meshes.clear()
+	_horizon.invalidate()
+	_tile_tops.clear()
+	_tops_pending = true
+	_cull_dirty = true
 
 	if _material == null:
 		_material = ShaderMaterial.new()
@@ -325,6 +349,116 @@ func _place(center: Vector2i) -> void:
 			lod += 1
 		t.multimesh = _meshes[lod]
 		t.custom_aabb = AABB(Vector3(-2, low, -2), Vector3(tile_size + 4, high - low, tile_size + 4))
+	_tops_pending = true
+	_cull_dirty = true
+
+func _update_horizon(p: Vector3) -> void:
+	if not horizon_culling or not _load_ground():
+		_material.set_shader_parameter(&"use_horizon", false)
+		if _culled > 0 or _cull_dirty:
+			_show_all()
+		return
+	if _horizon.wants_update(p):
+		_horizon.begin(p, radius + tile_size * 2.0)
+	if _horizon.building() and _horizon.build(_ground, 16):
+		_cull_dirty = true
+		var table := _horizon.image()
+		if _horizon_texture == null:
+			_horizon_texture = ImageTexture.create_from_image(table)
+		else:
+			_horizon_texture.update(table)
+		for kv: Array in [[&"horizon", _horizon_texture], [&"horizon_origin", _horizon.origin], [&"horizon_step", _horizon.step],
+				[&"horizon_slack", OpenGrassHorizon.RESERVE], [&"horizon_margin", OpenGrassHorizon.MARGIN]]:
+			_material.set_shader_parameter(kv[0], kv[1])
+	if _tops_pending:
+		var budget := 4
+		_tops_pending = false
+		for i in _tiles.size():
+			var c := _center + _cells[i]
+			if _tile_tops.has(c):
+				continue
+			if budget == 0:
+				_tops_pending = true
+				break
+			_tile_tops[c] = _compute_top(c)
+			budget -= 1
+			_cull_dirty = true
+	var trusted := _horizon.trusts(p)
+	_material.set_shader_parameter(&"use_horizon", trusted and blade_horizon_culling)
+	if trusted != _cull_trusted:
+		_cull_trusted = trusted
+		_cull_dirty = true
+	if _cull_dirty:
+		_cull(trusted)
+
+func _show_all() -> void:
+	_cull_dirty = false
+	_culled = 0
+	for t in _tiles:
+		t.visible = true
+
+func _cull(trusted: bool) -> void:
+	_cull_dirty = false
+	_culled = 0
+	if _tile_tops.size() > _tiles.size() * 4:
+		_tile_tops.clear() # the camera has gone far: forget the places it left
+		_tops_pending = true
+	for i in _tiles.size():
+		var c := _center + _cells[i]
+		var hidden := trusted and _tile_tops.has(c) \
+				and _horizon.hides(Rect2(c.x * tile_size, c.y * tile_size, tile_size, tile_size), _tile_tops[c])
+		_tiles[i].visible = not hidden
+		_culled += 1 if hidden else 0
+
+# the heightmap as floats, to sample without asking the image for every pixel
+func _load_ground() -> bool:
+	if heightmap == null:
+		return false
+	if not _ground_data.is_empty():
+		return true
+	var image := heightmap.get_image()
+	if image == null or image.is_empty():
+		return false
+	if image.is_compressed():
+		image.decompress()
+	image.convert(Image.FORMAT_RF)
+	_ground_size = image.get_size()
+	_ground_data = image.get_data().to_float32_array()
+	return _ground_size.x >= 2 and _ground_size.y >= 2
+
+# world height of the ground, as the shader's bilinear lookup gives it
+func _ground(x: float, z: float) -> float:
+	var w := _ground_size.x
+	var h := _ground_size.y
+	var u := clampf((x - terrain_rect.position.x) / terrain_rect.size.x * w - 0.5, 0.0, w - 1.0)
+	var v := clampf((z - terrain_rect.position.y) / terrain_rect.size.y * h - 0.5, 0.0, h - 1.0)
+	var i := mini(int(u), w - 2)
+	var j := mini(int(v), h - 2)
+	var fx := u - i
+	var fy := v - j
+	var at := j * w + i
+	var top := lerpf(_ground_data[at], _ground_data[at + 1], fx)
+	var bottom := lerpf(_ground_data[at + w], _ground_data[at + w + 1], fx)
+	return global_position.y + lerpf(top, bottom, fy) * height_scale
+
+# the highest a blade of this world tile can reach: the highest heightmap pixel under it and a margin, plus the tallest blade
+func _compute_top(c: Vector2i) -> float:
+	var w := _ground_size.x
+	var h := _ground_size.y
+	var x0 := c.x * tile_size - 1.5
+	var z0 := c.y * tile_size - 1.5
+	var u0 := clampi(floori((x0 - terrain_rect.position.x) / terrain_rect.size.x * w - 0.5), 0, w - 1)
+	var u1 := clampi(floori((x0 + tile_size + 3.0 - terrain_rect.position.x) / terrain_rect.size.x * w - 0.5) + 1, 0, w - 1)
+	var v0 := clampi(floori((z0 - terrain_rect.position.y) / terrain_rect.size.y * h - 0.5), 0, h - 1)
+	var v1 := clampi(floori((z0 + tile_size + 3.0 - terrain_rect.position.y) / terrain_rect.size.y * h - 0.5) + 1, 0, h - 1)
+	var low := INF
+	var high := -INF
+	for v in range(v0, v1 + 1):
+		for u in range(u0, u1 + 1):
+			var r := _ground_data[v * w + u]
+			low = minf(low, r)
+			high = maxf(high, r)
+	return global_position.y + maxf(low * height_scale, high * height_scale) + blade_height * 3.0 + 0.5
 
 # a strip ending in a point; the shader builds the shape from UV (side, height)
 func _blade_mesh(rings: PackedFloat32Array) -> ArrayMesh:

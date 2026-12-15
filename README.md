@@ -47,6 +47,7 @@ Trails are remembered in a window of **trail_size** metres (128) round the camer
 - Wind with rolling gusts, bands of light and shade, tussocks, dry patches
 - Arching blades; plume, feather, ear, flower and cattail heads; sun shining through
 - Up to 16 bodies parting the grass; any number leaving trails; density mask; heightmap terrain
+- Horizon culling (`horizon_culling`, on by default): tiles hidden behind hills of the heightmap are not drawn, and (`blade_horizon_culling`) single blades behind a hill inside the tiles that are only partly hidden are collapsed in the shader. It knows the heightmap only, not buildings or props, and gains nothing on flat ground. Give a correct `heightmap`, `terrain_rect` and `height_scale`, and rebuild by re-assigning `heightmap` if you edit it at run time. Not yet measured: see the benchmark
 - Four quality levels, from 1 ms (low) to about 12 ms (ultra) a frame on a Radeon RX 6600 at 1080p: [benchmark](docs/BENCHMARK.md)
 - Plain shader, no compute: runs on Forward+ and Compatibility (measured on Windows)
 

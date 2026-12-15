@@ -308,6 +308,9 @@ func _start_bench() -> void:
 	for t: bool in [false, true]:
 		_bench.append({"preset": "steppe", "quality": "high", "view": "eye", "trails": t, "tag": "trails_%s" % t})
 	_bench.append({"preset": "steppe", "quality": "high", "view": "high", "shot": true, "tag": "trails_shot", "wait": 900})
+	for view in ["eye", "high"]:
+		for mode: String in ["off", "tiles", "tiles_and_blades"]:
+			_bench.append({"preset": "steppe", "quality": "high", "view": view, "horizon": mode, "tag": "horizon_%s_%s" % [view, mode]})
 	for h: float in [6.6, 13.0, 23.0]:
 		_bench.append({"preset": "steppe", "quality": "high", "view": "eye", "shot": true, "hour": h})
 	_next_bench()
@@ -333,6 +336,8 @@ func _next_bench() -> void:
 		_grass.apply_quality(b["quality"])
 	_set_hour(b.get("hour", 19.1))
 	_grass.trails = b.get("trails", true)
+	_grass.horizon_culling = b.get("horizon", "tiles_and_blades") != "off"
+	_grass.blade_horizon_culling = b.get("horizon", "tiles_and_blades") == "tiles_and_blades"
 	if b.get("tag", "") == "trails_shot":
 		_grass.clear_trails()
 		_grass.flatten_at(Vector3(6, _height(6, -6), -6), 4.0)
@@ -354,6 +359,7 @@ func _measure(delta: float) -> void:
 	b["frame_ms_p95"] = snappedf(_times[int(SAMPLES * 0.95)], 0.01)
 	b["gpu_ms"] = snappedf(_gpu[SAMPLES / 2], 0.01)
 	b["primitives"] = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	b["culled_tiles"] = _grass.culled_tile_count()
 	_results.append(b)
 	if b.has("shot") and _args.has("shots"):
 		var shot: String = b.get("tag", b["preset"] + ("_%dh" % int(b["hour"]) if b.has("hour") else ""))
@@ -379,7 +385,7 @@ func _process(delta: float) -> void:
 		float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q)),
 		float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
 	_cam.translate(move * delta * (24.0 if Input.is_key_pressed(KEY_SHIFT) else 8.0))
-	_label.text = "OpenGrass  |  %d blades  |  %d fps\nfrom the Open Ground game: openground.intrane.fr" % [_grass.blade_count(), Engine.get_frames_per_second()]
+	_label.text = "OpenGrass  |  %d blades (%d tiles behind hills)  |  %d fps\nfrom the Open Ground game: openground.intrane.fr" % [_grass.blade_count(), _grass.culled_tile_count(), Engine.get_frames_per_second()]
 	if _args.has("bench"):
 		_label.visible = false
 		_measure(delta)

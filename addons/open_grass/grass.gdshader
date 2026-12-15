@@ -40,6 +40,13 @@ uniform float trail_size = 128.0;
 uniform float trail_now = 0.0;
 uniform float trail_recovery = 40.0;
 uniform vec2 trail_center;
+// horizon culling: x = distance bin, y = direction; the steepest slope of the ground up to that distance, seen from horizon_origin
+uniform bool use_horizon = false;
+uniform sampler2D horizon : filter_nearest, repeat_disable;
+uniform vec3 horizon_origin;
+uniform float horizon_step = 2.0;
+uniform float horizon_slack = 3.0; // metres the camera may be from horizon_origin
+uniform float horizon_margin = 0.03;
 
 varying float t;
 varying float dry;
@@ -158,6 +165,31 @@ void vertex() {
 	// some blades are seed stalks: taller, stiffer, ending in a plume
 	head = step(hash(root.xz + 51.0), seed_heads);
 	h *= 1.0 + (head_shape == 3 ? 0.1 : 0.4) * head;
+	if (use_horizon && h > 0.0) {
+		// a blade whose highest possible tip is under the horizon of the ground nearer than it is behind a hill: collapse it
+		vec2 rel = root.xz - horizon_origin.xz;
+		float dist = length(rel);
+		float reach = horizon_slack + 1.2 * h; // the camera's drift and the blade's lean
+		float nearest = dist - reach;
+		ivec2 cells = textureSize(horizon, 0);
+		int k = min(int(floor(nearest / horizon_step)) - 1, cells.x - 1);
+		if (k >= 0) {
+			float rise_ = root.y + h - horizon_origin.y;
+			float slope = max(rise_ / max(nearest, 1.0), rise_ / (dist + reach)) + horizon_margin;
+			int a0 = int(floor(fract(atan(rel.y, rel.x) / TAU) * float(cells.y)));
+			int pad = int(ceil(atan(horizon_slack, max(nearest, 1.0)) / TAU * float(cells.y))) + 1;
+			bool hidden = true;
+			// the nearest direction first: a blade that can be seen usually says so at once
+			for (int i = 0; i <= min(pad, 16) && hidden; i++) {
+				hidden = slope < texelFetch(horizon, ivec2(k, (a0 + i) % cells.y), 0).r
+						&& slope < texelFetch(horizon, ivec2(k, (a0 - i + cells.y * 2) % cells.y), 0).r;
+			}
+			if (hidden) {
+				h = 0.0;
+				alive = 0.0;
+			}
+		}
+	}
 	hue = hash(root.xz + 61.0);
 	// a flower is a flat disc at the very top of its stalk
 	float rise = (head > 0.5 && head_shape == 3 && t >= 0.69) ? mix(0.9, 1.0, (t - 0.7) / 0.3) : t;
