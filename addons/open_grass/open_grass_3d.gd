@@ -426,6 +426,9 @@ func _load_ground() -> bool:
 	_ground_data = image.get_data().to_float32_array()
 	return _ground_size.x >= 2 and _ground_size.y >= 2
 
+func _base_y() -> float:
+	return global_position.y if is_inside_tree() else position.y
+
 # world height of the ground, as the shader's bilinear lookup gives it
 func _ground(x: float, z: float) -> float:
 	var w := _ground_size.x
@@ -439,7 +442,7 @@ func _ground(x: float, z: float) -> float:
 	var at := j * w + i
 	var top := lerpf(_ground_data[at], _ground_data[at + 1], fx)
 	var bottom := lerpf(_ground_data[at + w], _ground_data[at + w + 1], fx)
-	return global_position.y + lerpf(top, bottom, fy) * height_scale
+	return _base_y() + lerpf(top, bottom, fy) * height_scale
 
 # the highest a blade of this world tile can reach: the highest heightmap pixel under it and a margin, plus the tallest blade
 func _compute_top(c: Vector2i) -> float:
@@ -458,7 +461,7 @@ func _compute_top(c: Vector2i) -> float:
 			var r := _ground_data[v * w + u]
 			low = minf(low, r)
 			high = maxf(high, r)
-	return global_position.y + maxf(low * height_scale, high * height_scale) + blade_height * 3.0 + 0.5
+	return _base_y() + maxf(low * height_scale, high * height_scale) + blade_height * 3.0 + 0.5
 
 # a strip ending in a point; the shader builds the shape from UV (side, height)
 func _blade_mesh(rings: PackedFloat32Array) -> ArrayMesh:

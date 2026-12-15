@@ -3,12 +3,12 @@ extends Node3D
 ## Left click flattens a blast; C clears the trails.
 ## Args after "--": --preset= --quality= --hour= --wind= --eye=x,y,z --pitch=deg
 ##   --shot=out.png [--frames=90]     one still, then quit
-##   --bench=out.json [--shots=dir]   measure every quality and grass, then quit
+##   --bench=out.json [--shots=dir] [--only=tag_prefix] [--warmup=n] [--samples=n]   measure every quality and grass, then quit
 
 const SIZE := 512.0
 const RELIEF := 9.0
-const WARMUP := 90
-const SAMPLES := 240
+const WARMUP_DEFAULT := 90
+const SAMPLES_DEFAULT := 240
 const GROUND_SHADER := """
 shader_type spatial;
 uniform sampler2D patches : repeat_enable, filter_linear_mipmap;
@@ -313,7 +313,15 @@ func _start_bench() -> void:
 			_bench.append({"preset": "steppe", "quality": "high", "view": view, "horizon": mode, "tag": "horizon_%s_%s" % [view, mode]})
 	for h: float in [6.6, 13.0, 23.0]:
 		_bench.append({"preset": "steppe", "quality": "high", "view": "eye", "shot": true, "hour": h})
+	if _args.has("only"):
+		_bench = _bench.filter(func(b: Dictionary) -> bool: return b.get("tag", "").begins_with(_args["only"]))
 	_next_bench()
+
+func _warmup() -> int:
+	return int(_args.get("warmup", WARMUP_DEFAULT))
+
+func _samples() -> int:
+	return int(_args.get("samples", SAMPLES_DEFAULT))
 
 func _next_bench() -> void:
 	_step += 1
@@ -346,18 +354,18 @@ func _next_bench() -> void:
 	_cam.rotation_degrees.x = -12.0 if b["view"] == "eye" else -45.0
 
 func _measure(delta: float) -> void:
-	if _step >= _bench.size() or _frames <= int(_bench[_step].get("wait", WARMUP)):
+	if _step >= _bench.size() or _frames <= int(_bench[_step].get("wait", _warmup())):
 		return
 	_times.append(delta * 1000.0)
 	_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
-	if _times.size() < SAMPLES:
+	if _times.size() < _samples():
 		return
 	var b: Dictionary = _bench[_step].duplicate()
 	_times.sort()
 	_gpu.sort()
-	b["frame_ms"] = snappedf(_times[SAMPLES / 2], 0.01)
-	b["frame_ms_p95"] = snappedf(_times[int(SAMPLES * 0.95)], 0.01)
-	b["gpu_ms"] = snappedf(_gpu[SAMPLES / 2], 0.01)
+	b["frame_ms"] = snappedf(_times[_samples() / 2], 0.01)
+	b["frame_ms_p95"] = snappedf(_times[int(_samples() * 0.95)], 0.01)
+	b["gpu_ms"] = snappedf(_gpu[_samples() / 2], 0.01)
 	b["primitives"] = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	b["culled_tiles"] = _grass.culled_tile_count()
 	_results.append(b)
