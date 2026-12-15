@@ -6,7 +6,7 @@ extends "res://demo/demo.gd"
 const HERO := preload("res://demo/hero/rogue.glb")
 const ANIMS := preload("res://demo/hero/anims.res")
 const HERO_SCALE := 0.8 # the Rogue is 2.2 m tall with a big head; this makes it a bit under 1.8 m
-const RUN := 4.5 # metres a second
+const RUN := 4.0 # metres a second: about the speed the run clip plants its feet at
 const WALK := 1.3
 const ACCEL := 22.0
 const PROPS: Array[String] = ["Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable", "Rogue_Cape"]
