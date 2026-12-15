@@ -73,8 +73,8 @@ var preset := "custom": set = _set_preset
 @export var height_scale := 1.0: set = _set_height_scale
 ## Does not draw the tiles hidden behind hills and ridges of the heightmap. Gains nothing on flat ground.
 @export var horizon_culling := true: set = _set_horizon_culling
-## With horizon culling: also collapses single blades behind hills, in the shader, inside tiles that are only partly hidden.
-@export var blade_horizon_culling := true
+## Experimental, off: also collapses single blades behind hills in the shader. It saves no vertex work, and measured slower (see docs/HORIZON.md).
+@export var blade_horizon_culling := false
 
 var _material: ShaderMaterial
 var _trails := OpenGrassTrails.new()

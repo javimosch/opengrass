@@ -345,8 +345,8 @@ func _next_bench() -> void:
 		_grass.apply_quality(b["quality"])
 	_set_hour(b.get("hour", 19.1))
 	_grass.trails = b.get("trails", true)
-	_grass.horizon_culling = b.get("horizon", "tiles_and_blades") != "off"
-	_grass.blade_horizon_culling = b.get("horizon", "tiles_and_blades") == "tiles_and_blades"
+	_grass.horizon_culling = b.get("horizon", "tiles") != "off"
+	_grass.blade_horizon_culling = b.get("horizon", "tiles") == "tiles_and_blades"
 	if b.get("tag", "") == "trails_shot":
 		_grass.clear_trails()
 		_grass.flatten_at(Vector3(6, _height(6, -6), -6), 4.0)

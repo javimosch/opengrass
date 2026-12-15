@@ -45,17 +45,19 @@ func _initialize() -> void:
 	check(behind[0] > 0 and behind[1] == behind[0], "every tile behind the wall is hidden (%d of %d)" % [behind[1], behind[0]])
 	check(before[0] > 0 and before[1] == 0, "no tile on the camera's side is hidden (%d of %d)" % [before[1], before[0]])
 	check(g.culled_tile_count() == behind[1], "culled_tile_count counts them (%d)" % g.culled_tile_count())
-	check(g._material.get_shader_parameter(&"use_horizon") == true, "the shader is told to test blades")
+	check(g._material.get_shader_parameter(&"use_horizon") == false, "blade culling is off by default")
+	g.blade_horizon_culling = true
+	await _frames(2)
+	check(g._material.get_shader_parameter(&"use_horizon") == true, "and the shader is told to test blades when asked")
 
 	g.blade_horizon_culling = false
 	await _frames(2)
-	check(g._material.get_shader_parameter(&"use_horizon") == false and g.culled_tile_count() > 0, "blade culling off, tile culling stays")
+	check(g._material.get_shader_parameter(&"use_horizon") == false and g.culled_tile_count() > 0, "blade culling off again, tile culling stays")
 
 	g.horizon_culling = false
 	await _frames(2)
 	check(g.culled_tile_count() == 0 and g.blade_count() > 0, "horizon culling off shows every tile")
 	g.horizon_culling = true
-	g.blade_horizon_culling = true
 
 	# the other side of the wall: now the tiles west of it are hidden
 	cam.position = Vector3(40, 2, 0) # the field reaches 40 m: the tiles west of the wall are still in it
