@@ -3,10 +3,9 @@ extends Node3D
 ## Left click flattens a blast; C clears the trails.
 ## Args after "--": --preset= --quality= --hour= --wind= --eye=x,y,z --pitch=deg
 ##   --shot=out.png [--frames=90]     one still, then quit
-##   --bench=out.json [--shots=dir] [--only=tag_prefix] [--warmup=n] [--samples=n]   measure every quality and grass, then quit
+##   --bench=out.json [--shots=dir] [--only=tag_prefix] [--warmup=n] [--samples=n] [--relief=metres]   measure every quality and grass, then quit
 
 const SIZE := 512.0
-const RELIEF := 9.0
 const WARMUP_DEFAULT := 90
 const SAMPLES_DEFAULT := 240
 const GROUND_SHADER := """
@@ -46,6 +45,7 @@ var _hour := 19.1
 var _cycle := false
 var _hour_slider: HSlider
 var _args := {}
+var RELIEF := 9.0 # metres of height; --relief=40 for steep hills (a test for horizon culling)
 var _bench: Array = []
 var _results: Array = []
 var _times: Array[float] = []
@@ -56,6 +56,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=")
 		_args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	RELIEF = float(_args.get("relief", RELIEF))
 	_noise.frequency = 0.012
 	_noise.seed = 4
 	_add_world()
