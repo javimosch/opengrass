@@ -6,7 +6,7 @@ Free (MIT) interactive 3D grass for Godot 4, from the makers of [Open Ground](ht
 
 ![Steppe grass, Forward+](docs/hero.jpg)
 
-**Experimental (0.2).** The API will change. Measured on Windows with a Radeon RX 6600 only; not tested on integrated GPUs, mobile or web.
+**Experimental (0.3).** The API will change. Measured on Windows with a Radeon RX 6600 only; not tested on integrated GPUs, mobile or web.
 
 **[Website](https://javimosch.github.io/opengrass/)**
 
