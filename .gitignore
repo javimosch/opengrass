@@ -1,3 +1,6 @@
 .godot/
 *.import
 shots/
+
+# the importer extracts the Rogue's embedded texture next to it
+demo/hero/*_texture.png

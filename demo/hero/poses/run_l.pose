@@ -1,0 +1,18 @@
+# anime run, left foot reaching forward; both arms swept back, body leaned into it
+root 0 0
+Hips fwd 11
+Spine1 fwd 4
+Spine2 fwd 4
+Chest fwd 3
+Neck1 fwd -8
+Head fwd -6
+LeftLeg fwd 38
+LeftShin fwd -12
+RightLeg fwd -40
+RightShin fwd -75
+LeftArm fwd -70
+LeftArm side 12
+LeftForeArm fwd 5
+RightArm fwd -75
+RightArm side 12
+RightForeArm fwd 5

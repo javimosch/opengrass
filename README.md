@@ -56,4 +56,7 @@ Trails are remembered in a window of **trail_size** metres (128) round the camer
 Open the project and run it. Pick the grass and quality, move the time of day, wind strength and direction, or let the clock run.
 WASD / QE fly, Shift fast, right mouse looks, left click blasts, C clears the trails, H hides the panel.
 
-Tests: `godot --headless --path . -s tests/test_trails.gd`
+**Runner demo:** `godot --path . res://demo/walk.tscn`. WASD run a character through the grass (he parts it and leaves trails), the mouse looks (click to capture, Esc to free it), Shift walks.
+The character is CC0 and its clips are baked in place: see [demo/hero/README.md](demo/hero/README.md).
+
+Tests: `godot --headless --path . -s tests/test_trails.gd`, `tests/test_horizon.gd`, `tests/test_horizon_node.gd`, `tests/test_walk.gd`
