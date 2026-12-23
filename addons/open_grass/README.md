@@ -41,7 +41,7 @@ Trails are remembered in a window of **trail_size** metres (128) round the camer
 - Arching blades; plume, feather, ear, flower and cattail heads; sun shining through
 - Up to 16 bodies parting the grass; any number leaving trails; density mask; heightmap terrain
 - Horizon culling (`horizon_culling`, on by default): tiles hidden behind hills of the heightmap are not drawn. Measured about 10% faster with steep hills (221 of 481 tiles hidden, Intel iGPU), nothing on flat ground. It knows the heightmap only, not buildings or props. Give a correct `heightmap`, `terrain_rect` and `height_scale`, and re-assign `heightmap` after editing it at run time. A per-blade shader test exists (`blade_horizon_culling`, off, experimental): it measured slower. Notes for integrators and agents: [docs/HORIZON.md](https://github.com/javimosch/opengrass/blob/main/docs/HORIZON.md)
-- Four quality levels, from 1 ms (low) to about 12 ms (ultra) a frame on a Radeon RX 6600 at 1080p: [benchmark](https://github.com/javimosch/opengrass/blob/main/docs/BENCHMARK.md)
+- Four quality levels, from 1 ms (low) to about 12 ms (ultra) a frame on a Radeon RX 6600 at 1080p (measured with the 0.3.0 presets; low and medium are lighter since 0.3.1): [benchmark](https://github.com/javimosch/opengrass/blob/main/docs/BENCHMARK.md)
 - Plain shader, no compute: runs on Forward+ and Compatibility (measured on Windows)
 
 ## Demo

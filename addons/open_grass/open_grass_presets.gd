@@ -33,8 +33,8 @@ const GRASSES := {
 
 # density_scale, radius (m), full density distance (m), lod_bias (extra mesh simplification)
 const QUALITY := {
-	"low": [0.30, 40.0, 7.0, 1],
-	"medium": [0.55, 65.0, 9.0, 0],
+	"low": [0.22, 35.0, 6.0, 2],
+	"medium": [0.45, 55.0, 8.0, 1],
 	"high": [1.0, 90.0, 12.0, 0],
 	"ultra": [1.4, 130.0, 18.0, 0],
 }

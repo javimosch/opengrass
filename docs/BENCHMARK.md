@@ -14,6 +14,19 @@ One run each; two runs a few minutes apart differed by about 10%. Reproduce: `go
 | high | 90 m | x1.0 | 7.41 ms | 7.41 ms | 6.63 ms | 6.25 ms | 3.7 M |
 | ultra | 130 m | x1.4 | 13.64 ms | 15.59 ms | 13.33 ms | 14.58 ms | 7.7 M |
 
+The low and medium rows were measured with the 0.3.0 presets. Since 0.3.1 both are lighter (low: 35 m, x0.22; medium: 55 m, x0.45) and have not been re-measured on this card.
+
+## Integrated GPU (0.3.1)
+
+Status: MEASURED 2026-12-23, Intel Xe (TGL GT2), Linux, Godot 4.7.2, Compatibility, 720p, steppe, demo scene, one camera view, 4 interleaved rounds, on a busy laptop. GPU time per frame; with no grass the scene costs 3.9 ms.
+
+| quality | 0.3.0 | 0.3.1 |
+|---|---|---|
+| low | 11.6 ms | 7.5 ms |
+| medium | 23.6 ms | 14.4 ms |
+
+High and ultra were not tuned. Forward+ was not measured on this GPU.
+
 ## Trails (steppe, high, eye view)
 
 | | Forward+ | Compatibility |
@@ -39,4 +52,4 @@ One run each; two runs a few minutes apart differed by about 10%. Reproduce: `go
 ## Notes
 - "high view" is 25 m up, looking down 45 degrees (a strategy game camera).
 - Compatibility renders the same scene brighter and more saturated than Forward+.
-- Not measured: integrated GPUs, mobile, web.
+- Not measured: mobile, web.

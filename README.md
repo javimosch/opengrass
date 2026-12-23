@@ -6,7 +6,7 @@ Free (MIT) interactive 3D grass for Godot 4, from the makers of [Open Ground](ht
 
 ![Steppe grass, Forward+](docs/hero.jpg)
 
-**Experimental (0.3).** The API will change. Measured on Windows with a Radeon RX 6600 only; not tested on integrated GPUs, mobile or web.
+**Experimental (0.3).** The API will change. Measured on a Radeon RX 6600 (Windows) and, for low and medium, on an Intel Xe integrated GPU (Linux, Compatibility); not tested on mobile or web.
 
 **[Website](https://javimosch.github.io/opengrass/)**
 
@@ -48,7 +48,7 @@ Trails are remembered in a window of **trail_size** metres (128) round the camer
 - Arching blades; plume, feather, ear, flower and cattail heads; sun shining through
 - Up to 16 bodies parting the grass; any number leaving trails; density mask; heightmap terrain
 - Horizon culling (`horizon_culling`, on by default): tiles hidden behind hills of the heightmap are not drawn. Measured about 10% faster with steep hills (221 of 481 tiles hidden, Intel iGPU), nothing on flat ground. It knows the heightmap only, not buildings or props. Give a correct `heightmap`, `terrain_rect` and `height_scale`, and re-assign `heightmap` after editing it at run time. A per-blade shader test exists (`blade_horizon_culling`, off, experimental): it measured slower. Notes for integrators and agents: [docs/HORIZON.md](https://github.com/javimosch/opengrass/blob/main/docs/HORIZON.md)
-- Four quality levels, from 1 ms (low) to about 12 ms (ultra) a frame on a Radeon RX 6600 at 1080p: [benchmark](docs/BENCHMARK.md)
+- Four quality levels, from 1 ms (low) to about 12 ms (ultra) a frame on a Radeon RX 6600 at 1080p (measured with the 0.3.0 presets; low and medium are lighter since 0.3.1): [benchmark](docs/BENCHMARK.md)
 - Plain shader, no compute: runs on Forward+ and Compatibility (measured on Windows)
 
 ## Demo

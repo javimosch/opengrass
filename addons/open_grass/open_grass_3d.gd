@@ -6,7 +6,10 @@ extends Node3D
 const MAX_BODIES := 16
 ## Heights of each ring of vertices per LOD (the tip is added); the upper ones carry the arch and the seed plume.
 const PROFILES: Array[PackedFloat32Array] = [[0.0, 0.38, 0.7, 0.86], [0.0, 0.7, 0.86], [0.0, 0.8], [0.0]]
-const LOD_FRACTIONS: Array[float] = [1.0, 0.5, 0.2, 0.08]
+## Share of a tile's blades in each instance bucket, and the profile each bucket is drawn with. A tile takes the smallest
+## bucket that holds the blades its distance asks for: close steps mean few blades are submitted only to be thinned away.
+const LOD_FRACTIONS: Array[float] = [1.0, 0.7, 0.5, 0.35, 0.2, 0.13, 0.08]
+const LOD_PROFILES: Array[int] = [0, 0, 1, 1, 2, 2, 3]
 const SHADER := preload("grass.gdshader")
 
 ## Applies a whole grass type (overwrites the Field and Look values below).
@@ -291,7 +294,7 @@ func _rebuild() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = _blade_mesh(PROFILES[mini(l + lod_bias, PROFILES.size() - 1)])
+		mm.mesh = _blade_mesh(PROFILES[mini(LOD_PROFILES[l] + lod_bias, PROFILES.size() - 1)])
 		mm.instance_count = maxi(1, int(full * LOD_FRACTIONS[l]))
 		for i in mm.instance_count:
 			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(points[i].x, 0, points[i].y)))
